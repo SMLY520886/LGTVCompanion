@@ -38,8 +38,13 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           & "$root\vcpkg.exe" integrate install
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          & "$root\vcpkg.exe" install nlohmann-json:x64-windows-static boost-asio:x64-windows-static
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Push-Location $env:RUNNER_TEMP
+          try {
+              & "$root\vcpkg.exe" install nlohmann-json:x64-windows-static boost-asio:x64-windows-static
+              if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          } finally {
+              Pop-Location
+          }
           "VCPKG_ROOT=$root" >> $env:GITHUB_ENV
 
       - name: Set up MSBuild
