@@ -55,7 +55,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR lpCmdLine, int)
 	AppState& state = AppState::Get();
 	if (!state.prefs.isInitialised())
 	{
-		MessageBox(NULL, L"Error when reading the configuration file.\n\nApplication terminated!", APPNAME, MB_OK | MB_ICONERROR);
+		MessageBox(NULL, L"读取配置文件时出错。\n\n程序已终止！", APPNAME, MB_OK | MB_ICONERROR);
 		return 0;
 	}
 	// the topology option needs at least one device matched to a display
@@ -69,7 +69,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR lpCmdLine, int)
 	if (!state.prefs.devices_.empty() && !command_line.empty())
 	{
 		if (!ServiceClient::Get().SendCommandLine(command_line))
-			MessageBox(NULL, L"Failed to connect to named pipe. Service may be stopped.", APPNAME, MB_OK | MB_ICONEXCLAMATION);
+			MessageBox(NULL, L"无法连接到命名管道，后台服务可能已停止运行。", APPNAME, MB_OK | MB_ICONEXCLAMATION);
 		return 0;
 	}
 

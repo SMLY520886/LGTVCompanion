@@ -1,0 +1,132 @@
+name: Build WinUI zh-CN
+
+on:
+  push:
+    branches:
+      - 'zh-cn-*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  VCPKG_VERSION: '2026.10.16'
+
+jobs:
+  build-winui:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Checkout vcpkg ${{ env.VCPKG_VERSION }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: microsoft/vcpkg
+          ref: ${{ env.VCPKG_VERSION }}
+          path: vcpkg
+          persist-credentials: false
+
+      - name: Set up vcpkg & install WinUI static dependencies
+        shell: pwsh
+        run: |
+          $root = "${{ github.workspace }}\vcpkg"
+          & "$root\bootstrap-vcpkg.bat" -disableMetrics
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & "$root\vcpkg.exe" integrate install
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & "$root\vcpkg.exe" install nlohmann-json:x64-windows-static boost-asio:x64-windows-static
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          "VCPKG_ROOT=$root" >> $env:GITHUB_ENV
+
+      - name: Set up MSBuild
+        uses: microsoft/setup-msbuild@30375c66a4eea26614e0d39710365f22f8b0af57 # v3.0.0
+
+      - name: Detect MSVC PlatformToolset & Build LGTV Companion UI WinUI (Release|x64)
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vsPath = & $vswhere -latest -products * -requires Microsoft.Component.MSBuild -property installationPath
+          Write-Host "Visual Studio Path: $vsPath"
+
+          $toolsetDirs = Get-ChildItem "$vsPath\MSBuild\Microsoft\VC\*\Platforms\x64\PlatformToolsets\v14*" -Directory -ErrorAction SilentlyContinue | Sort-Object Name -Descending
+          $vcxproj = "${{ github.workspace }}\LGTV Companion UI WinUI\LGTV Companion UI WinUI.vcxproj"
+          if ($toolsetDirs) {
+              $names = $toolsetDirs | Select-Object -ExpandProperty Name
+              Write-Host "Available PlatformToolsets: $($names -join ', ')"
+              if ($names -notcontains 'v145') {
+                  $fallback = $names[0]
+                  Write-Host "v145 not found on runner; adapting PlatformToolset to $fallback"
+                  $raw = [System.IO.File]::ReadAllText($vcxproj, [System.Text.Encoding]::UTF8)
+                  $raw = $raw.Replace('<PlatformToolset>v145</PlatformToolset>', "<PlatformToolset>$fallback</PlatformToolset>")
+                  [System.IO.File]::WriteAllText($vcxproj, $raw, (New-Object System.Text.UTF8Encoding($false)))
+              } else {
+                  Write-Host "v145 is natively available on runner."
+              }
+          }
+
+          msbuild $vcxproj /restore /t:Build `
+            /p:Configuration=Release `
+            /p:Platform=x64 `
+            /p:SolutionDir="${{ github.workspace }}\" `
+            /p:VcpkgEnableManifest=false `
+            /p:VcpkgTriplet=x64-windows-static `
+            /p:VcpkgInstalledDir="${env:VCPKG_ROOT}\installed"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      - name: Stage and verify the 14 UI target files
+        shell: pwsh
+        run: |
+          $outDir = "${{ github.workspace }}\x64\Release\LGTV Companion UI WinUI"
+          $stageDir = "${{ github.workspace }}\artifact-ui"
+          New-Item -ItemType Directory -Force -Path $stageDir | Out-Null
+
+          $targets = @(
+              "LGTV Companion.exe",
+              "LGTV Companion.pri",
+              "AboutPage.xbf",
+              "App.xbf",
+              "DevicePage.xbf",
+              "DevicesPage.xbf",
+              "GeneralPage.xbf",
+              "GuidePage.xbf",
+              "LogsPage.xbf",
+              "MainWindow.xbf",
+              "RemoteStreamingPage.xbf",
+              "ScriptingPage.xbf",
+              "TopologyPage.xbf",
+              "UserIdlePage.xbf"
+          )
+
+          $missing = @()
+          foreach ($f in $targets) {
+              $src = Join-Path $outDir $f
+              if (-not (Test-Path $src)) {
+                  $missing += $f
+              } else {
+                  Copy-Item -LiteralPath $src -Destination (Join-Path $stageDir $f) -Force
+              }
+          }
+
+          if ($missing.Count -gt 0) {
+              Write-Host "Contents of ${outDir}:"
+              if (Test-Path $outDir) { Get-ChildItem $outDir -Recurse | Select-Object FullName, Length | Format-Table -AutoSize }
+              throw "Missing target output files: $($missing -join ', ')"
+          }
+
+          Write-Host "Successfully staged all 14 UI target files:"
+          Get-ChildItem $stageDir | ForEach-Object {
+              $hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.Substring(0, 16)
+              Write-Host ("  {0,-28} | {1,10} bytes | SHA256: {2}..." -f $_.Name, $_.Length, $hash)
+          }
+
+      - name: Upload 14 UI target files artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: LGTV-Companion-UI-WinUI-zh-CN-x64
+          path: artifact-ui/*
+          if-no-files-found: error
+          retention-days: 14

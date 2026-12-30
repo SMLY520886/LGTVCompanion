@@ -283,8 +283,8 @@ namespace winrt::LGTVCompanionUI::implementation
 		ApplyProgress().IsActive(applying_);
 		ApplyButton().IsEnabled(!applying_);
 		DiscardButton().IsEnabled(!applying_);
-		ChangesTitle().Text(applying_ ? L"Applying changes." : L"You have changes that aren't applied yet.");
-		ChangesMessage().Text(applying_ ? L"Restarting the LGTV Companion service..." : L"Applying restarts the LGTV Companion service.");
+		ChangesTitle().Text(applying_ ? L"正在应用更改。" : L"有尚未应用的更改。");
+		ChangesMessage().Text(applying_ ? L"正在重启 LGTV Companion 服务..." : L"应用更改将重启 LGTV Companion 服务。");
 	}
 
 	fire_and_forget MainWindow::OnApplyClick(IInspectable const&, RoutedEventArgs const&)
@@ -295,8 +295,8 @@ namespace winrt::LGTVCompanionUI::implementation
 	fire_and_forget MainWindow::OnDiscardClick(IInspectable const&, RoutedEventArgs const&)
 	{
 		auto strong = get_strong();
-		bool discard = co_await dialogs::ConfirmAsync(Content().XamlRoot(), L"Discard changes",
-			L"All changes that are not applied yet will be lost.\n\nDo you want to discard the changes?", L"Discard", L"Cancel");
+		bool discard = co_await dialogs::ConfirmAsync(Content().XamlRoot(), L"放弃更改",
+			L"所有尚未应用的更改都将丢失。\n\n是否确定放弃这些更改？", L"放弃", L"取消");
 		if (!discard)
 			co_return;
 		AppState::Get().Discard();
@@ -325,9 +325,9 @@ namespace winrt::LGTVCompanionUI::implementation
 			Device const& device = state.prefs.devices_[i];
 			if (device.name.empty() || device.mac_addresses.empty() || !helpers::IsValidIp(tools::widen(device.ip)))
 			{
-				std::wstring name = device.name.empty() ? L"(no name)" : tools::widen(device.name);
-				co_await dialogs::MessageAsync(root, L"Error",
-					hstring(L"The configuration of the device \"" + name + L"\" is incorrect or missing information. A name, an IP address and at least one MAC address are needed.\n\nPlease correct before continuing."));
+				std::wstring name = device.name.empty() ? L"（未命名）" : tools::widen(device.name);
+				co_await dialogs::MessageAsync(root, L"错误",
+					hstring(L"设备“" + name + L"”的配置有误或信息不完整。必须填写设备名称、IP 地址以及至少一个 MAC 地址。\n\n请修正后再继续。"));
 				co_return false;
 			}
 		}
@@ -335,9 +335,9 @@ namespace winrt::LGTVCompanionUI::implementation
 		{
 			if (helpers::IsOnLocalSubnet(state.prefs.devices_[i]))
 				continue;
-			std::wstring text = L"The device \"" + tools::widen(state.prefs.devices_[i].name) + L"\" with IP " + tools::widen(state.prefs.devices_[i].ip)
-				+ L" is not on the same subnet as the PC. Please note that this might cause problems with waking up the TV. Please check the documentation and the configuration.\n\nDo you want to continue anyway?";
-			bool proceed = co_await dialogs::ConfirmAsync(root, L"Warning", hstring(text), L"Continue", L"Cancel");
+			std::wstring text = L"设备“" + tools::widen(state.prefs.devices_[i].name) + L"”（IP：" + tools::widen(state.prefs.devices_[i].ip)
+				+ L"）与此电脑不在同一子网内。这可能会导致无法通过网络唤醒电视，请核对说明文档与网络配置。\n\n是否仍要继续？";
+			bool proceed = co_await dialogs::ConfirmAsync(root, L"警告", hstring(text), L"继续", L"取消");
 			if (!proceed)
 				co_return false;
 		}
@@ -355,7 +355,7 @@ namespace winrt::LGTVCompanionUI::implementation
 				state.prefs.resetSessionKeys(true);	// writeToDisk() clears the request
 			applying_ = false;
 			UpdateChangesBar();
-			co_await dialogs::MessageAsync(root, L"Error", L"The configuration could not be written. Nothing was changed; your changes are still pending.");
+			co_await dialogs::MessageAsync(root, L"错误", L"无法写入配置文件。未做任何更改，你的修改仍保留为待应用状态。");
 			co_return false;
 		}
 
@@ -373,9 +373,9 @@ namespace winrt::LGTVCompanionUI::implementation
 			CheckVersionAsync();
 
 		if (result == ServiceClient::RestartResult::NotInstalled)
-			co_await dialogs::MessageAsync(root, L"Error", L"The LGTV Companion service is not installed. Please reinstall the application");
+			co_await dialogs::MessageAsync(root, L"错误", L"LGTV Companion 服务未安装，请重新安装本软件。");
 		else if (result != ServiceClient::RestartResult::Ok)
-			co_await dialogs::MessageAsync(root, L"Error", L"The configuration was saved, but the LGTV Companion service could not be restarted.");
+			co_await dialogs::MessageAsync(root, L"错误", L"配置已保存，但无法重启 LGTV Companion 服务。");
 		co_return true;
 	}
 
@@ -407,8 +407,8 @@ namespace winrt::LGTVCompanionUI::implementation
 		if (applying_ || dialogs::IsOpen())
 			co_return;
 		auto strong = get_strong();
-		int choice = co_await dialogs::ChooseAsync(Content().XamlRoot(), L"Unsaved configuration",
-			L"You have made changes which are not yet applied.\n\nDo you want to apply the changes before exiting?", L"Apply", L"Don't apply", L"Cancel");
+		int choice = co_await dialogs::ChooseAsync(Content().XamlRoot(), L"配置尚未保存",
+			L"你有尚未应用的更改。\n\n是否在退出前应用这些更改？", L"应用", L"不应用", L"取消");
 		if (choice == 2)
 			co_return;
 		if (choice == 0 && !(co_await ApplyAsync()))
